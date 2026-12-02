@@ -179,3 +179,7 @@ Replace `YOUR-USERNAME` with your GitHub username. Do not commit `.venv`, `node_
 ## License
 
 MIT. See `LICENSE`.
+
+
+## Expanded course modules
+See [SOURCE_ANALYSIS_AND_FEATURES.md](SOURCE_ANALYSIS_AND_FEATURES.md) for the analysis of the two supplied reference archives, added workspaces, and implementation limitations.

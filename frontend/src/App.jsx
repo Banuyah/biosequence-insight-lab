@@ -119,6 +119,14 @@ function App() {
   const [kmerSize, setKmerSize] = useState(3)
   const [kmerResult, setKmerResult] = useState(null)
   const [codonResult, setCodonResult] = useState(null)
+  const [phyloMode, setPhyloMode] = useState('upgma')
+  const [msaSequences, setMsaSequences] = useState('>Seq_A\nATGCTAGC\n>Seq_B\nATG-TAGC\n>Seq_C\nATGCTTGC')
+  const [readSequence, setReadSequence] = useState('ATGCTAGCTAGGCTAACCGT')
+  const [account, setAccount] = useState(() => localStorage.getItem('bsi_demo_user') || '')
+  const [authView, setAuthView] = useState('login')
+  const [authEmail, setAuthEmail] = useState('')
+  const [authPassword, setAuthPassword] = useState('')
+  const [authMessage, setAuthMessage] = useState('')
 
   const residueCount = useMemo(() => sequence.replace(/^>.*$/gm, '').replace(/\s/g, '').length, [sequence])
 
@@ -198,8 +206,32 @@ function App() {
     { id: 'alignment', label: 'Pairwise alignment', icon: GitCompareArrows },
     { id: 'protein', label: 'Protein explorer', icon: Atom },
     { id: 'advanced', label: 'Advanced analytics', icon: BarChart3 },
+    { id: 'msa', label: 'Multiple alignment', icon: AlignLeft },
+    { id: 'phylo', label: 'Phylogenetics', icon: GitCompareArrows },
+    { id: 'sequencing', label: 'Sequencing & assembly', icon: FlaskConical },
+    { id: 'omics', label: 'Genomics & omics', icon: Activity },
     { id: 'guide', label: 'Method guide', icon: BookOpen },
   ]
+
+  function handleAuth(event) {
+    event.preventDefault()
+    const email = authEmail.trim().toLowerCase()
+    if (!email || !email.includes('@')) { setAuthMessage('Enter a valid email address.'); return }
+    if (authView === 'forgot') {
+      setAuthMessage('Password reset requires a configured email service. This local demo cannot send reset emails. Configure SMTP/backend authentication before deployment.')
+      return
+    }
+    if (authPassword.length < 8) { setAuthMessage('Use a password with at least 8 characters.'); return }
+    localStorage.setItem('bsi_demo_user', email)
+    setAccount(email); setAuthMessage('')
+  }
+
+  if (!account) return (
+    <div className="auth-screen">
+      <div className="auth-art"><div className="auth-brand"><Dna size={25}/> BioSequence <span>INSIGHT LAB</span></div><div className="auth-copy"><span className="eyebrow">COMPUTATIONAL BIOLOGY WORKSPACE</span><h1>Explore the language<br/>of <em>life itself.</em></h1><p>Sequence analysis, alignment, phylogenetics and molecular discovery in one learning workspace.</p><div className="auth-feature-list"><span>✓ Sequence analytics</span><span>✓ Alignment & phylogeny</span><span>✓ Reproducible learning tools</span></div></div><div className="auth-orbit">A · T<br/>G · C</div></div>
+      <div className="auth-panel"><form className="auth-card" onSubmit={handleAuth}><span className="eyebrow">{authView === 'forgot' ? 'ACCOUNT RECOVERY' : 'WELCOME BACK'}</span><h2>{authView === 'forgot' ? 'Reset your password' : 'Sign in to your lab'}</h2><p className="muted">{authView === 'forgot' ? 'Enter your account email to begin recovery.' : 'Access your bioinformatics workspace.'}</p><label>Email address</label><input type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="name@example.com" required/>{authView !== 'forgot' && <><label>Password</label><input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="At least 8 characters" required minLength={8}/></>}{authMessage && <div className="auth-message">{authMessage}</div>}<button className="button button-primary full-button" type="submit">{authView === 'forgot' ? 'Request password reset' : 'Sign in'}</button><button type="button" className="text-button auth-link" onClick={()=>{setAuthView(authView==='forgot'?'login':'forgot');setAuthMessage('')}}>{authView === 'forgot' ? 'Back to sign in' : 'Forgot password?'}</button><p className="auth-disclaimer">Prototype account screen. Production login requires server-side user storage, secure sessions and email-based password reset. Do not use real passwords in this demo.</p></form></div>
+    </div>
+  )
 
   return (
     <div className="app-shell">
@@ -230,7 +262,7 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumbs"><span>Bioinformatics</span><ChevronRight size={14} /><strong>{navItems.find(item => item.id === activeTab)?.label}</strong></div>
-          <div className="topbar-right"><span className="status-pill"><span className="status-dot" /> Local mode</span><div className="avatar">BL</div></div>
+          <div className="topbar-right"><span className="status-pill"><span className="status-dot" /> Local mode</span><span className="user-email">{account}</span><button className="text-button" onClick={()=>{localStorage.removeItem("bsi_demo_user");setAccount("")}}>Sign out</button><div className="avatar">{account.slice(0,1).toUpperCase()}</div></div>
         </header>
 
         <div className="page-content">
@@ -403,6 +435,19 @@ function App() {
               </div>
               <section className="panel note-panel"><ShieldCheck size={20}/><div><h3>Interpretation note</h3><p>k-mer counts depend on sequence length and composition. Codon usage in this tool reports counts and frequencies for the submitted sequence only; biological interpretation requires organism context and suitable reference data.</p></div></section>
             </>
+          )}
+
+          {activeTab === 'msa' && (
+            <><div className="section-title-row"><div><span className="eyebrow">SEQUENCE COMPARISON</span><h2>Multiple Sequence Alignment</h2><p>Prepare homologous sequences and inspect alignment workflows.</p></div></div><section className="panel"><h3>FASTA sequence set</h3><textarea className="sequence-textarea" rows="8" value={msaSequences} onChange={e=>setMsaSequences(e.target.value)}/><button className="button button-primary" onClick={()=>{const records=msaSequences.trim().split(/(?=^>)/m).filter(Boolean).map(x=>({name:x.match(/^>(.*)/)?.[1]||'Sequence',seq:x.replace(/^>.*\n?/,'').replace(/\s/g,'')}));const ok=records.length>=2&&records.every(x=>x.seq.length);setNotice(ok?`${records.length} FASTA records validated. Lengths: ${records.map(x=>x.seq.length).join(', ')}.`:'Provide at least two non-empty FASTA records.');setError(ok?'':'Invalid FASTA set.')}}>Validate FASTA set</button><div className="walkthrough-note">For a true MSA, connect a validated aligner such as MUSCLE or Clustal Omega. This page validates input and explains the workflow; it does not fabricate an alignment.</div></section><section className="panel"><h3>Multiple alignment workflow</h3><table><thead><tr><th>Step</th><th>Process</th><th>Explanation</th></tr></thead><tbody><tr><td>1</td><td>Collect homologous sequences</td><td>Choose sequences related by ancestry or function.</td></tr><tr><td>2</td><td>Prepare FASTA</td><td>Check identifiers, alphabets and sequence lengths.</td></tr><tr><td>3</td><td>Run MUSCLE / Clustal Omega</td><td>Align all sequences using a dedicated MSA algorithm.</td></tr><tr><td>4</td><td>Inspect conserved columns</td><td>Identify conserved residues and variable regions.</td></tr><tr><td>5</td><td>Export aligned FASTA</td><td>Reuse the alignment in phylogenetic analysis.</td></tr></tbody></table></section></>
+          )}
+          {activeTab === 'phylo' && (
+            <><div className="section-title-row"><div><span className="eyebrow">EVOLUTIONARY ANALYSIS</span><h2>Phylogenetic analysis</h2><p>Compare distance-based tree construction methods.</p></div></div><section className="panel"><div className="panel-heading"><div><h3>Tree construction method</h3><p className="muted">Select an algorithm to view its step-by-step workflow.</p></div><select value={phyloMode} onChange={e=>setPhyloMode(e.target.value)}><option value="upgma">UPGMA</option><option value="nj">Neighbor Joining</option></select></div><h3>{phyloMode==='upgma'?'UPGMA — Unweighted Pair Group Method with Arithmetic Mean':'Neighbor Joining (NJ)'}</h3><p>{phyloMode==='upgma'?'UPGMA repeatedly joins the closest clusters and updates distances using arithmetic means weighted by cluster sizes. It creates a rooted ultrametric tree and assumes a constant evolutionary rate.':'Neighbor Joining chooses pairs using a criterion that accounts for each taxon’s total distance to all other taxa. It is not constrained to an ultrametric tree.'}</p><table><thead><tr><th>Step</th><th>Process</th><th>Explanation</th></tr></thead><tbody>{(phyloMode==='upgma'?[['1','Distance matrix','Calculate pairwise evolutionary distances.'],['2','Find minimum distance','Select the closest pair of taxa/clusters.'],['3','Merge clusters','Join the selected pair at half their distance.'],['4','Update distances','Use cluster-size-weighted arithmetic means.'],['5','Repeat','Continue until one cluster remains.']]:[['1','Distance matrix','Start with pairwise distances.'],['2','Calculate row sums','Sum each taxon’s distances to all others.'],['3','Select neighbors','Apply the neighbor-joining criterion.'],['4','Calculate branch lengths','Estimate each selected taxon’s branch to the new node.'],['5','Reduce matrix','Replace the pair with the joined node and repeat.']]).map(r=><tr key={r[0]}><td>{r[0]}</td><td><strong>{r[1]}</strong></td><td>{r[2]}</td></tr>)}</tbody></table><div className="walkthrough-note">A real phylogenetic tree requires a distance matrix derived from aligned homologous sequences. This educational module explains both algorithms; it does not invent a tree without input data.</div></section><section className="panel"><h3>Tree interpretation</h3><ul><li>Check sequence homology and alignment quality.</li><li>Bootstrap resampling can estimate branch support.</li><li>Branch lengths represent estimated evolutionary change.</li><li>UPGMA requires the molecular-clock assumption; Neighbor Joining does not.</li></ul><p className="muted">Newick export and interactive tree rendering are suitable next integrations with a validated inference engine.</p></section></>
+          )}
+          {activeTab === 'sequencing' && (
+            <><div className="section-title-row"><div><span className="eyebrow">READ PROCESSING</span><h2>Sequencing & genome assembly</h2><p>Explore sequencing technologies and read-quality concepts.</p></div></div><section className="panel"><h3>DNA read quick check</h3><textarea className="sequence-textarea" rows="3" value={readSequence} onChange={e=>setReadSequence(e.target.value.toUpperCase())}/><div className="alignment-summary-grid"><div><strong>{readSequence.length}</strong><span>Read length</span></div><div><strong>{readSequence?((readSequence.match(/[GC]/gi)||[]).length/readSequence.length*100).toFixed(1):'0'}%</strong><span>GC content</span></div><div><strong>{(readSequence.match(/N/gi)||[]).length}</strong><span>Ambiguous N</span></div><div><strong>{readSequence&&/^[ACGTN]+$/i.test(readSequence)?'Valid':'Check'}</strong><span>Alphabet</span></div></div></section><section className="panel"><h3>Sequencing technology comparison</h3><table><thead><tr><th>Technology</th><th>Principle</th><th>Use / note</th></tr></thead><tbody><tr><td>Sanger</td><td>ddNTP chain termination</td><td>Targeted sequencing; fragments resolved by electrophoresis.</td></tr><tr><td>Illumina</td><td>Sequencing by synthesis</td><td>High-throughput short reads.</td></tr><tr><td>Pyrosequencing</td><td>Light generated on nucleotide incorporation</td><td>Signal intensity reflects incorporated nucleotide count.</td></tr><tr><td>PacBio</td><td>Single-molecule real-time sequencing</td><td>Long reads for complex regions and assembly.</td></tr><tr><td>Oxford Nanopore</td><td>Ionic-current changes</td><td>Long-read and real-time sequencing.</td></tr></tbody></table></section><section className="panel"><h3>Genome assembly workflow</h3><table><thead><tr><th>Stage</th><th>Tool / concept</th><th>Purpose</th></tr></thead><tbody><tr><td>1</td><td>FastQC</td><td>Inspect quality, adapters and sequence composition.</td></tr><tr><td>2</td><td>Read trimming</td><td>Remove adapters and low-quality ends.</td></tr><tr><td>3</td><td>De novo assembly</td><td>Construct contigs using overlap or de Bruijn graph approaches.</td></tr><tr><td>4</td><td>SPAdes / MEGAHIT / Velvet</td><td>Example assemblers covered in the course material.</td></tr><tr><td>5</td><td>QUAST</td><td>Assess assembly statistics and contiguity.</td></tr></tbody></table></section></>
+          )}
+          {activeTab === 'omics' && (
+            <><div className="section-title-row"><div><span className="eyebrow">GENOME & FUNCTIONAL ANALYSIS</span><h2>Genomics, transcriptomics & metagenomics</h2><p>Course-linked analysis workflows.</p></div></div><div className="guide-grid"><article className="panel guide-card"><div className="guide-number">01</div><h3>BLAST & sequence search</h3><p>Compare a query against a reference database. Interpret E-value, bit score, query coverage and percent identity together.</p><strong>Integration:</strong> NCBI BLAST API or local BLAST+.</article><article className="panel guide-card"><div className="guide-number">02</div><h3>Metagenomics</h3><p>Classify reads taxonomically against a reference database, summarize abundance and visualize community composition.</p></article><article className="panel guide-card"><div className="guide-number">03</div><h3>RNA-Seq differential expression</h3><p>Count matrix and metadata → filtering → DESeq2 normalization/model → log2 fold change and adjusted p-values → volcano plot → annotation.</p></article><article className="panel guide-card"><div className="guide-number">04</div><h3>Pathway enrichment</h3><p>Interpret gene lists using Gene Ontology, KEGG and Reactome. Define the background universe and correct for multiple testing.</p></article><article className="panel guide-card"><div className="guide-number">05</div><h3>Variant & cancer genomics</h3><p>Explore variant call summaries, MAF files, oncoplots and gene-level mutation patterns. This is not clinical variant interpretation.</p></article><article className="panel guide-card"><div className="guide-number">06</div><h3>Structural bioinformatics</h3><p>Explore PDB structures, chain separation, ligand context, structural superposition, RMSD and docking concepts.</p></article><article className="panel guide-card"><div className="guide-number">07</div><h3>Machine learning & PCA</h3><p>Use PCA for dimensionality reduction and hierarchical/k-means clustering for exploratory grouping. Scale features when units differ.</p></article></div></>
           )}
 
           {activeTab === 'guide' && (
