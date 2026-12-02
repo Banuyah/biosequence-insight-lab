@@ -33,6 +33,61 @@ function downloadCSV(result) {
   saveFile('biosequence-analysis.csv', csv, 'text/csv;charset=utf-8')
 }
 
+function AlignmentWalkthrough({ alignment }) {
+  const a = alignment.aligned_sequence_a || ''
+  const b = alignment.aligned_sequence_b || ''
+  let matches = 0
+  let mismatches = 0
+  let gapColumns = 0
+  let gapRuns = 0
+  let gapRunLength = 0
+  let gapScoreTotal = 0
+  let pairScoreTotal = 0
+  let previousWasGap = false
+
+  for (let i = 0; i < Math.min(a.length, b.length); i += 1) {
+    const isGap = a[i] === '-' || b[i] === '-'
+    if (isGap) {
+      gapColumns += 1
+      if (!previousWasGap) {
+        gapRuns += 1
+        gapScoreTotal += Number(alignment.gap_score)
+        gapRunLength = 1
+      } else {
+        gapScoreTotal += Number(alignment.gap_score)
+        gapRunLength += 1
+      }
+    } else if (a[i] === b[i]) {
+      matches += 1
+      pairScoreTotal += Number(alignment.match_score)
+    } else {
+      mismatches += 1
+      pairScoreTotal += Number(alignment.mismatch_score)
+    }
+    previousWasGap = isGap
+  }
+  const calculatedScore = pairScoreTotal + gapScoreTotal
+  const scoreMatches = Math.abs(calculatedScore - Number(alignment.score)) < 0.0001
+  const columns = Math.min(a.length, b.length)
+  const steps = [
+    { title: 'Prepare the input sequences', body: `The tool cleans whitespace and FASTA formatting, then compares ${a.replaceAll('-', '').length} residues in Sequence A with ${b.replaceAll('-', '').length} residues in Sequence B.` },
+    { title: 'Choose the alignment strategy', body: alignment.mode === 'global' ? 'Global alignment aims to align both sequences from beginning to end. It is suitable when the sequences are expected to be related across their full lengths.' : 'Local alignment searches for the highest-scoring matching region or regions. Unrelated ends can be left outside the reported alignment.' },
+    { title: 'Set the scoring rules', body: `Identical characters: +${alignment.match_score}; different characters: ${alignment.mismatch_score}; each gap position: ${alignment.gap_score}. The algorithm uses these values to prefer biologically meaningful alignments.` },
+    { title: 'Build and trace the optimal alignment', body: `The pairwise aligner uses dynamic programming to evaluate possible residue pairings and gaps, then returns a highest-scoring alignment. The selected implementation reports: ${alignment.algorithm}.` },
+    { title: 'Read the aligned positions', body: `The result contains ${columns} alignment columns: ${matches} matches, ${mismatches} mismatches and ${gapColumns} gap columns across ${gapRuns} gap run(s). A vertical bar (|) marks a match, a dot (.) marks a mismatch, and a blank position indicates a gap.` },
+    { title: 'Understand the final score', body: scoreMatches ? `For this alignment, the displayed score is consistent with the configured scoring scheme: ${pairScoreTotal} from matches/mismatches plus ${gapScoreTotal} from gap positions = ${calculatedScore}.` : `The aligner reports a score of ${alignment.score}. The simple column summary is ${calculatedScore}; gap-open/extension handling or terminal-gap rules can make a hand calculation differ, so use the aligner's score as authoritative.` },
+  ]
+
+  return <section className="panel alignment-walkthrough">
+    <div className="panel-heading"><div><span className="eyebrow">LEARN THE RESULT</span><h2>Step-by-step alignment explanation</h2><p className="muted">How the sequences were compared and how to interpret the result.</p></div><span className="icon-chip"><BookOpen size={18} /></span></div>
+    <div className="alignment-summary-grid">
+      <div><strong>{matches}</strong><span>Matches</span></div><div><strong>{mismatches}</strong><span>Mismatches</span></div><div><strong>{gapColumns}</strong><span>Gap columns</span></div><div><strong>{columns}</strong><span>Alignment columns</span></div>
+    </div>
+    <ol className="walkthrough-steps">{steps.map((step, index) => <li key={step.title}><span className="walkthrough-index">{String(index + 1).padStart(2, '0')}</span><div><h3>{step.title}</h3><p>{step.body}</p></div></li>)}</ol>
+    <div className="walkthrough-note"><strong>Important:</strong> Global and local alignment are comparison methods, not a biological diagnosis. A high score suggests stronger similarity under the selected scoring settings; it does not by itself prove function or evolutionary relationship.</div>
+  </section>
+}
+
 function App() {
   const [sequence, setSequence] = useState(sampleDNA)
   const [sequenceType, setSequenceType] = useState('dna')
@@ -271,11 +326,15 @@ function App() {
                 </div>
                 <div className="button-row"><button className="button button-primary" onClick={runAlignment} disabled={busy}><GitCompareArrows size={16} /> Run alignment</button><button className="button button-secondary" onClick={() => { setSeqA('GATTACA'); setSeqB('GCATGCU'); setAlignMode('global') }}>Load example</button></div>
               </section>
-              {alignment && <section className="panel alignment-result">
-                <div className="panel-heading"><div><span className="eyebrow">BEST ALIGNMENT</span><h2>{alignment.mode === 'global' ? 'Global alignment' : 'Local alignment'}</h2></div><div className="score-badge"><span>ALIGNMENT SCORE</span><strong>{alignment.score}</strong></div></div>
-                <div className="alignment-view"><div className="alignment-line"><span>A</span><code>{alignment.aligned_sequence_a}</code></div><div className="alignment-line match-line"><span></span><code>{alignment.match_line}</code></div><div className="alignment-line"><span>B</span><code>{alignment.aligned_sequence_b}</code></div></div>
-                <div className="result-meta"><span>Algorithm: {alignment.algorithm}</span><span>Optimal alignments: {alignment.alignment_count}</span><button className="text-button" onClick={() => saveFile('alignment-result.txt', alignment.formatted, 'text/plain')}>Download alignment <Download size={14} /></button></div>
-              </section>}
+              {alignment && <>
+                <section className="panel alignment-result">
+                  <div className="panel-heading"><div><span className="eyebrow">BEST ALIGNMENT</span><h2>{alignment.mode === 'global' ? 'Global alignment' : 'Local alignment'}</h2></div><div className="score-badge"><span>ALIGNMENT SCORE</span><strong>{alignment.score}</strong></div></div>
+                  <div className="alignment-view"><div className="alignment-line"><span>A</span><code>{alignment.aligned_sequence_a}</code></div><div className="alignment-line match-line"><span></span><code>{alignment.match_line}</code></div><div className="alignment-line"><span>B</span><code>{alignment.aligned_sequence_b}</code></div></div>
+                  <div className="alignment-legend"><span><b className="legend-match">|</b> Match</span><span><b className="legend-mismatch">.</b> Mismatch</span><span><b className="legend-gap">–</b> Gap</span></div>
+                  <div className="result-meta"><span>Algorithm: {alignment.algorithm}</span><span>Optimal alignments: {alignment.alignment_count}</span><button className="text-button" onClick={() => saveFile('alignment-result.txt', alignment.formatted, 'text/plain')}>Download alignment <Download size={14} /></button></div>
+                </section>
+                <AlignmentWalkthrough alignment={alignment} />
+              </>}
             </>
           )}
 
