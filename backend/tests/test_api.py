@@ -51,6 +51,23 @@ class BioSequenceApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["count"], 3)
 
+    def test_kmer_frequency(self):
+        response = self.post("/api/kmers", {"sequence": "ATATAT", "k": 2})
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertEqual(data["valid_windows"], 5)
+        self.assertEqual(data["results"][0]["kmer"], "AT")
+        self.assertEqual(data["results"][0]["count"], 3)
+
+    def test_codon_usage(self):
+        response = self.post("/api/codon-usage", {"sequence": "ATGATGTAA"})
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertEqual(data["codon_count"], 3)
+        counts = {row["codon"]: row["count"] for row in data["codons"]}
+        self.assertEqual(counts["ATG"], 2)
+        self.assertEqual(counts["TAA"], 1)
+
     def test_alignment(self):
         response = self.post("/api/align", {
             "sequence_a": "GATTACA", "sequence_b": "GATTACA", "mode": "global"

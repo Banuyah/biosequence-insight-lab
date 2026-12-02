@@ -3,6 +3,7 @@ import {
   Activity, AlignLeft, ArrowLeftRight, Atom, BarChart3, BookOpen, CheckCircle2,
   ChevronRight, CircleHelp, ClipboardList, Code2, Dna, Download, FlaskConical,
   GitCompareArrows, Microscope, Search, ShieldCheck, Sparkles, Terminal, Waves,
+
 } from 'lucide-react'
 import { apiPost } from './services/api'
 import Metric from './components/Metric'
@@ -55,6 +56,9 @@ function App() {
   const [mismatch, setMismatch] = useState(-1)
   const [gap, setGap] = useState(-2)
   const [alignment, setAlignment] = useState(null)
+  const [kmerSize, setKmerSize] = useState(3)
+  const [kmerResult, setKmerResult] = useState(null)
+  const [codonResult, setCodonResult] = useState(null)
 
   const residueCount = useMemo(() => sequence.replace(/^>.*$/gm, '').replace(/\s/g, '').length, [sequence])
 
@@ -111,6 +115,16 @@ function App() {
     await runAction(() => apiPost('protein', { sequence: proteinSequence }), setProteinResult)
   }
 
+  async function runKmerAnalysis() {
+    await runAction(() => apiPost('kmers', {
+      sequence, sequence_type: sequenceType, k: Number(kmerSize),
+    }), setKmerResult)
+  }
+
+  async function runCodonAnalysis() {
+    await runAction(() => apiPost('codon-usage', { sequence }), setCodonResult)
+  }
+
   async function runAlignment() {
     await runAction(() => apiPost('align', {
       sequence_a: seqA, sequence_b: seqB, mode: alignMode,
@@ -123,6 +137,7 @@ function App() {
     { id: 'sequence', label: 'Sequence tools', icon: Dna },
     { id: 'alignment', label: 'Pairwise alignment', icon: GitCompareArrows },
     { id: 'protein', label: 'Protein explorer', icon: Atom },
+    { id: 'advanced', label: 'Advanced analytics', icon: BarChart3 },
     { id: 'guide', label: 'Method guide', icon: BookOpen },
   ]
 
@@ -161,9 +176,9 @@ function App() {
         <div className="page-content">
           <section className="hero">
             <div className="hero-copy">
-              <span className="eyebrow"><Sparkles size={13} /> BIOINFORMATICS WORKBENCH</span>
-              <h1>Explore the language<br /><em>of life.</em></h1>
-              <p>Analyze biological sequences, compare patterns, and turn raw residues into clear, interpretable insights.</p>
+              <span className="eyebrow"><Sparkles size={13} /> COMPUTATIONAL BIOLOGY STUDIO</span>
+              <h1>Decode patterns.<br /><em>Discover biology.</em></h1>
+              <p>A focused workspace for sequence exploration, molecular comparison and reproducible bioinformatics analysis.</p>
               <div className="hero-meta"><span><Activity size={15} /> Sequence analytics</span><span><Waves size={15} /> Pairwise alignment</span><span><Microscope size={15} /> Protein properties</span></div>
             </div>
             <div className="hero-art" aria-hidden="true">
@@ -291,9 +306,44 @@ function App() {
             </>
           )}
 
+          {activeTab === 'advanced' && (
+            <>
+              <div className="section-title-row"><div><span className="eyebrow">PATTERN DISCOVERY</span><h2>Advanced sequence analytics</h2><p>Explore short sequence patterns and coding-region codon composition.</p></div><span className="subtle-tag">05 / 06</span></div>
+              <SequenceInput {...{ sequence, setSequence, sequenceType, setSequenceType }} onAnalyze={runAnalyze} loading={loading} />
+              <div className="tool-grid">
+                <section className="panel analytics-card">
+                  <div className="panel-heading"><div><span className="eyebrow">WORD FREQUENCY</span><h2>k-mer analysis</h2></div><span className="icon-chip"><BarChart3 size={18} /></span></div>
+                  <p className="muted">Count every overlapping sequence word of a selected length. Ambiguous nucleotide windows are excluded.</p>
+                  <label className="field-label" htmlFor="kmer-size">k-mer length</label>
+                  <select id="kmer-size" value={kmerSize} onChange={e => setKmerSize(e.target.value)}><option value="2">2-mer</option><option value="3">3-mer</option><option value="4">4-mer</option><option value="5">5-mer</option><option value="6">6-mer</option></select>
+                  {sequenceType === 'protein' && <p className="warning-text">Select DNA or RNA to run nucleotide k-mer analysis.</p>}
+                  <button className="button button-primary full-button" onClick={runKmerAnalysis} disabled={busy || sequenceType === 'protein'}>Calculate k-mer profile</button>
+                  {kmerResult && <div className="result-box">
+                    <div className="result-box-heading">Most frequent patterns <span>{kmerResult.valid_windows} valid windows</span></div>
+                    <div className="kmer-list">{kmerResult.results.slice(0, 12).map(row => <div className="kmer-row" key={row.kmer}><code>{row.kmer}</code><div className="composition-track"><div className="composition-fill" style={{width: `${row.frequency_percent}%`}} /></div><strong>{row.count}</strong><small>{row.frequency_percent}%</small></div>)}</div>
+                    <button className="text-button" onClick={() => saveFile('kmer-profile.json', JSON.stringify(kmerResult, null, 2))}>Export k-mer results <Download size={14}/></button>
+                  </div>}
+                </section>
+                <section className="panel analytics-card">
+                  <div className="panel-heading"><div><span className="eyebrow">CODING SEQUENCE</span><h2>Codon usage profile</h2></div><span className="icon-chip"><Atom size={18} /></span></div>
+                  <p className="muted">Summarize complete, unambiguous DNA codons using the standard genetic code. This is descriptive, not organism-specific bias estimation.</p>
+                  <button className="button button-primary full-button" onClick={runCodonAnalysis} disabled={busy || sequenceType !== 'dna'}>Analyze codon usage</button>
+                  {sequenceType !== 'dna' && <p className="warning-text">Select DNA as the sequence type to run codon analysis.</p>}
+                  {codonResult && <div className="result-box">
+                    <div className="result-box-heading">Codon summary <span>{codonResult.codon_count} complete codons</span></div>
+                    <div className="table-wrap"><table><thead><tr><th>Codon</th><th>Count</th><th>Per 1,000</th></tr></thead><tbody>{codonResult.codons.filter(c => c.count > 0).sort((a,b) => b.count-a.count).slice(0,16).map(c => <tr key={c.codon}><td><code>{c.codon}</code></td><td>{c.count}</td><td>{c.frequency_per_thousand}</td></tr>)}</tbody></table></div>
+                    <button className="text-button" onClick={() => saveFile('codon-usage.json', JSON.stringify(codonResult, null, 2))}>Export codon profile <Download size={14}/></button>
+                    {codonResult.warnings?.map((w,i) => <p className="warning-text" key={i}>{w}</p>)}
+                  </div>}
+                </section>
+              </div>
+              <section className="panel note-panel"><ShieldCheck size={20}/><div><h3>Interpretation note</h3><p>k-mer counts depend on sequence length and composition. Codon usage in this tool reports counts and frequencies for the submitted sequence only; biological interpretation requires organism context and suitable reference data.</p></div></section>
+            </>
+          )}
+
           {activeTab === 'guide' && (
             <>
-              <div className="section-title-row"><div><span className="eyebrow">LEARN THE METHODS</span><h2>Method guide</h2><p>Short explanations of the algorithms used in this educational workspace.</p></div><span className="subtle-tag">05 / 05</span></div>
+              <div className="section-title-row"><div><span className="eyebrow">LEARN THE METHODS</span><h2>Method guide</h2><p>Short explanations of the algorithms used in this educational workspace.</p></div><span className="subtle-tag">06 / 06</span></div>
               <div className="guide-grid">
                 <article className="panel guide-card"><div className="guide-number">01</div><h3>Sequence composition</h3><p>Counts each symbol and summarizes sequence length. GC percentage is the proportion of G and C nucleotides among sequence positions.</p><code>GC% = (G + C) / sequence length × 100</code></article>
                 <article className="panel guide-card"><div className="guide-number">02</div><h3>Reverse complement</h3><p>Reverses the DNA sequence and replaces each nucleotide with its complementary base: A↔T and C↔G. IUPAC ambiguity symbols are also supported.</p></article>
@@ -301,12 +351,14 @@ function App() {
                 <article className="panel guide-card"><div className="guide-number">04</div><h3>Open reading frames</h3><p>The simple ORF scanner looks for ATG start codons and in-frame stop codons on both DNA strands. Real gene prediction is more complex.</p></article>
                 <article className="panel guide-card"><div className="guide-number">05</div><h3>Global alignment</h3><p>Global alignment attempts to align sequences across their full lengths. It is useful when sequences are expected to be similar across their entire length.</p></article>
                 <article className="panel guide-card"><div className="guide-number">06</div><h3>Local alignment</h3><p>Local alignment identifies the highest-scoring matching subsections of sequences, which can be useful when only a region is conserved.</p></article>
+                <article className="panel guide-card"><div className="guide-number">07</div><h3>k-mer frequency</h3><p>Slides a window of k residues across a nucleotide sequence and counts each overlapping word. Ambiguous nucleotide windows are excluded from the frequency denominator.</p><code>Windows = sequence length − k + 1</code></article>
+                <article className="panel guide-card"><div className="guide-number">08</div><h3>Codon usage</h3><p>Counts complete, unambiguous triplets in a DNA sequence and reports their frequency per thousand codons. Stop codons are included in the descriptive count.</p><code>Per 1,000 = codon count / valid codons × 1,000</code></article>
               </div>
               <section className="panel note-panel"><ShieldCheck size={20} /><div><h3>Interpret results carefully</h3><p>Sequence quality, ambiguous residues, scoring parameters and biological context affect interpretation. This tool does not make clinical predictions or replace expert analysis.</p></div></section>
             </>
           )}
 
-          <footer className="footer"><span>© 2026 BioSequence Insight Lab</span><span><ClipboardList size={14} /> Built for bioinformatics learning</span><button onClick={() => { setAnalysis(null); setTransformResult(''); setTranslation(null); setOrfResult(null); setMotifResult(null); setProteinResult(null); setAlignment(null); setError(''); setNotice('') }}>Reset results</button></footer>
+          <footer className="footer"><span>© 2026 BioSequence Insight Lab</span><span><ClipboardList size={14} /> Built for bioinformatics learning</span><button onClick={() => { setAnalysis(null); setTransformResult(''); setTranslation(null); setOrfResult(null); setMotifResult(null); setProteinResult(null); setAlignment(null); setKmerResult(null); setCodonResult(null); setError(''); setNotice('') }}>Reset results</button></footer>
         </div>
       </main>
     </div>

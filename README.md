@@ -9,6 +9,8 @@ A beginner-friendly bioinformatics web application built with **React + Vite**, 
 - Paste a sequence or upload a FASTA (`.fa`, `.fasta`, `.fna`, `.faa`, `.txt`) file.
 - Validate DNA, RNA, and protein sequence alphabets.
 - Sequence statistics: length, nucleotide/amino-acid counts, GC percentage, and composition.
+- k-mer frequency profiling for DNA/RNA with overlapping windows and ambiguous-window exclusion.
+- Codon usage profiling for complete, unambiguous DNA codons with per-thousand frequencies.
 - DNA reverse complement and transcription to RNA.
 - Translate coding DNA into a protein sequence.
 - Detect open reading frames (ORFs) across all six reading frames.
@@ -116,6 +118,8 @@ Tests cover core API workflows and error handling. The test suite requires the b
 | POST | `/api/motifs` | Find literal motif occurrences |
 | POST | `/api/protein` | Protein composition and properties |
 | POST | `/api/align` | Global or local pairwise alignment |
+| POST | `/api/kmers` | k-mer frequency profile for DNA/RNA |
+| POST | `/api/codon-usage` | Codon counts and per-thousand frequencies |
 
 JSON request examples:
 

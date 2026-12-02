@@ -5,6 +5,7 @@ from bioinformatics.translation import translate_dna, find_orfs
 from bioinformatics.motif_search import find_motif
 from bioinformatics.alignment import pairwise_align
 from bioinformatics.protein import analyze_protein
+from bioinformatics.sequence_analytics import kmer_frequency, codon_usage
 
 app = Flask(__name__)
 CORS(app, resources={r"/api/*": {"origins": "*"}})
@@ -102,6 +103,27 @@ def protein():
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
 
+
+
+@app.post("/api/kmers")
+def kmers():
+    try:
+        data = payload()
+        result = kmer_frequency(required_text(data, "sequence"),
+                                int(data.get("k", 3)),
+                                data.get("sequence_type", "dna"))
+        return jsonify(result)
+    except (ValueError, TypeError) as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.post("/api/codon-usage")
+def codon_usage_api():
+    try:
+        data = payload()
+        return jsonify(codon_usage(required_text(data, "sequence")))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
 @app.post("/api/align")
 def align():
