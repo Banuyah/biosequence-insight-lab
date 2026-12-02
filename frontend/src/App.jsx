@@ -9,6 +9,7 @@ import { apiPost } from './services/api'
 import Metric from './components/Metric'
 import SequenceInput from './components/SequenceInput'
 import CompositionChart from './components/CompositionChart'
+import AdvancedWorkflows from './components/AdvancedWorkflows'
 
 const sampleDNA = 'ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG'
 const sampleProtein = 'MKWVTFISLLFLFSSAYS'
@@ -123,7 +124,8 @@ function App() {
   const [msaSequences, setMsaSequences] = useState('>Seq_A\nATGCTAGC\n>Seq_B\nATG-TAGC\n>Seq_C\nATGCTTGC')
   const [readSequence, setReadSequence] = useState('ATGCTAGCTAGGCTAACCGT')
   const [account, setAccount] = useState(() => localStorage.getItem('bsi_demo_user') || '')
-  const [authView, setAuthView] = useState('login')
+  const [authView, setAuthView] = useState(new URLSearchParams(window.location.search).has('token') ? 'reset' : 'login')
+  const [authName, setAuthName] = useState('')
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
   const [authMessage, setAuthMessage] = useState('')
@@ -210,26 +212,46 @@ function App() {
     { id: 'phylo', label: 'Phylogenetics', icon: GitCompareArrows },
     { id: 'sequencing', label: 'Sequencing & assembly', icon: FlaskConical },
     { id: 'omics', label: 'Genomics & omics', icon: Activity },
+    { id: 'integrations', label: 'Advanced integrations', icon: Terminal },
     { id: 'guide', label: 'Method guide', icon: BookOpen },
   ]
 
-  function handleAuth(event) {
+  async function handleAuth(event) {
     event.preventDefault()
     const email = authEmail.trim().toLowerCase()
-    if (!email || !email.includes('@')) { setAuthMessage('Enter a valid email address.'); return }
-    if (authView === 'forgot') {
-      setAuthMessage('Password reset requires a configured email service. This local demo cannot send reset emails. Configure SMTP/backend authentication before deployment.')
-      return
-    }
-    if (authPassword.length < 8) { setAuthMessage('Use a password with at least 8 characters.'); return }
-    localStorage.setItem('bsi_demo_user', email)
-    setAccount(email); setAuthMessage('')
+    setAuthMessage('')
+    try {
+      if (authView === 'forgot') {
+        const result = await apiPost('auth/forgot', { email })
+        setAuthMessage(result.message)
+        return
+      }
+      if (authView === 'reset') {
+        const token = new URLSearchParams(window.location.search).get('token')
+        const result = await apiPost('auth/reset', { token, password: authPassword })
+        setAuthMessage(result.message)
+        setAuthView('login')
+        window.history.replaceState({}, '', window.location.pathname)
+        return
+      }
+      if (authView === 'register') {
+        const result = await apiPost('auth/register', { name: authName, email, password: authPassword })
+        setAuthMessage(`Account created for ${result.user.name}. You can now sign in.`)
+        setAuthView('login')
+        setAuthPassword('')
+        return
+      }
+      const result = await apiPost('auth/login', { email, password: authPassword })
+      localStorage.setItem('bsi_demo_user', result.user.email)
+      setAccount(result.user.email)
+      setAuthMessage('')
+    } catch (err) { setAuthMessage(err.message || 'Authentication failed.') }
   }
 
   if (!account) return (
     <div className="auth-screen">
       <div className="auth-art"><div className="auth-brand"><Dna size={25}/> BioSequence <span>INSIGHT LAB</span></div><div className="auth-copy"><span className="eyebrow">COMPUTATIONAL BIOLOGY WORKSPACE</span><h1>Explore the language<br/>of <em>life itself.</em></h1><p>Sequence analysis, alignment, phylogenetics and molecular discovery in one learning workspace.</p><div className="auth-feature-list"><span>✓ Sequence analytics</span><span>✓ Alignment & phylogeny</span><span>✓ Reproducible learning tools</span></div></div><div className="auth-orbit">A · T<br/>G · C</div></div>
-      <div className="auth-panel"><form className="auth-card" onSubmit={handleAuth}><span className="eyebrow">{authView === 'forgot' ? 'ACCOUNT RECOVERY' : 'WELCOME BACK'}</span><h2>{authView === 'forgot' ? 'Reset your password' : 'Sign in to your lab'}</h2><p className="muted">{authView === 'forgot' ? 'Enter your account email to begin recovery.' : 'Access your bioinformatics workspace.'}</p><label>Email address</label><input type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="name@example.com" required/>{authView !== 'forgot' && <><label>Password</label><input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="At least 8 characters" required minLength={8}/></>}{authMessage && <div className="auth-message">{authMessage}</div>}<button className="button button-primary full-button" type="submit">{authView === 'forgot' ? 'Request password reset' : 'Sign in'}</button><button type="button" className="text-button auth-link" onClick={()=>{setAuthView(authView==='forgot'?'login':'forgot');setAuthMessage('')}}>{authView === 'forgot' ? 'Back to sign in' : 'Forgot password?'}</button><p className="auth-disclaimer">Prototype account screen. Production login requires server-side user storage, secure sessions and email-based password reset. Do not use real passwords in this demo.</p></form></div>
+      <div className="auth-panel"><form className="auth-card" onSubmit={handleAuth}><span className="eyebrow">{authView === 'forgot' || authView === 'reset' ? 'ACCOUNT RECOVERY' : authView === 'register' ? 'CREATE ACCOUNT' : 'WELCOME BACK'}</span><h2>{authView === 'forgot' ? 'Reset your password' : authView === 'reset' ? 'Choose a new password' : authView === 'register' ? 'Register your account' : 'Sign in to your lab'}</h2><p className="muted">{authView === 'forgot' ? 'Enter your account email to receive a reset link.' : authView === 'reset' ? 'Choose a new password for your account.' : authView === 'register' ? 'Create your personal research workspace.' : 'Access your bioinformatics workspace.'}</p>{authView === 'register' && <><label>Full name</label><input value={authName} onChange={e=>setAuthName(e.target.value)} placeholder="Your full name" required minLength={2}/></>}{authView !== 'reset' && <><label>Email address</label><input type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="name@example.com" required/></>}{authView !== 'forgot' && <><label>{authView === 'reset' ? 'New password' : 'Password'}</label><input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="At least 10 characters" required minLength={10}/></>}{authMessage && <div className="auth-message">{authMessage}</div>}<button className="button button-primary full-button" type="submit">{authView === 'forgot' ? 'Email reset link' : authView === 'reset' ? 'Update password' : authView === 'register' ? 'Create account' : 'Sign in'}</button>{authView === 'login' && <><button type="button" className="text-button auth-link" onClick={()=>{setAuthView('forgot');setAuthMessage('')}}>Forgot password?</button><button type="button" className="text-button auth-link" onClick={()=>{setAuthView('register');setAuthMessage('')}}>New here? Create an account</button></>}{authView !== 'login' && <button type="button" className="text-button auth-link" onClick={()=>{setAuthView('login');setAuthMessage('')}}>Back to sign in</button>}<p className="auth-disclaimer">Accounts are stored by the Flask backend. Password reset emails require Gmail SMTP configuration using an app password; never place credentials in frontend code.</p></form></div>
     </div>
   )
 
@@ -449,6 +471,8 @@ function App() {
           {activeTab === 'omics' && (
             <><div className="section-title-row"><div><span className="eyebrow">GENOME & FUNCTIONAL ANALYSIS</span><h2>Genomics, transcriptomics & metagenomics</h2><p>Course-linked analysis workflows.</p></div></div><div className="guide-grid"><article className="panel guide-card"><div className="guide-number">01</div><h3>BLAST & sequence search</h3><p>Compare a query against a reference database. Interpret E-value, bit score, query coverage and percent identity together.</p><strong>Integration:</strong> NCBI BLAST API or local BLAST+.</article><article className="panel guide-card"><div className="guide-number">02</div><h3>Metagenomics</h3><p>Classify reads taxonomically against a reference database, summarize abundance and visualize community composition.</p></article><article className="panel guide-card"><div className="guide-number">03</div><h3>RNA-Seq differential expression</h3><p>Count matrix and metadata → filtering → DESeq2 normalization/model → log2 fold change and adjusted p-values → volcano plot → annotation.</p></article><article className="panel guide-card"><div className="guide-number">04</div><h3>Pathway enrichment</h3><p>Interpret gene lists using Gene Ontology, KEGG and Reactome. Define the background universe and correct for multiple testing.</p></article><article className="panel guide-card"><div className="guide-number">05</div><h3>Variant & cancer genomics</h3><p>Explore variant call summaries, MAF files, oncoplots and gene-level mutation patterns. This is not clinical variant interpretation.</p></article><article className="panel guide-card"><div className="guide-number">06</div><h3>Structural bioinformatics</h3><p>Explore PDB structures, chain separation, ligand context, structural superposition, RMSD and docking concepts.</p></article><article className="panel guide-card"><div className="guide-number">07</div><h3>Machine learning & PCA</h3><p>Use PCA for dimensionality reduction and hierarchical/k-means clustering for exploratory grouping. Scale features when units differ.</p></article></div></>
           )}
+
+          {activeTab === 'integrations' && <AdvancedWorkflows />}
 
           {activeTab === 'guide' && (
             <>

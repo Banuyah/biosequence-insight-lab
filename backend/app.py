@@ -6,8 +6,13 @@ from bioinformatics.motif_search import find_motif
 from bioinformatics.alignment import pairwise_align
 from bioinformatics.protein import analyze_protein
 from bioinformatics.sequence_analytics import kmer_frequency, codon_usage
+from bioinformatics import workflows, auth
+from flask import send_file
+import os, tempfile, pathlib
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024
+app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "development-only-change-this-secret")
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 
@@ -140,6 +145,97 @@ def align():
         return jsonify(result)
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
+
+
+
+
+@app.post("/api/auth/register")
+def auth_register():
+    try:
+        d=payload(); user=auth.register(required_text(d,"name"),required_text(d,"email"),required_text(d,"password"))
+        return jsonify({"user":user}),201
+    except ValueError as e: return jsonify({"error":str(e)}),400
+    except Exception as e: return jsonify({"error":str(e)}),500
+
+@app.post("/api/auth/login")
+def auth_login():
+    try:
+        d=payload(); user=auth.login(required_text(d,"email"),required_text(d,"password")); from flask import session; session["user_email"]=user["email"]; return jsonify({"user":user})
+    except ValueError as e: return jsonify({"error":str(e)}),401
+
+@app.post("/api/auth/forgot")
+def auth_forgot():
+    try:
+        d=payload(); auth.send_reset(required_text(d,"email"),os.getenv("FRONTEND_BASE_URL","http://localhost:5173"))
+        return jsonify({"message":"If an account exists for that address, a password reset email has been sent."})
+    except Exception as e: return jsonify({"error":str(e)}),500
+
+@app.post("/api/auth/reset")
+def auth_reset():
+    try:
+        d=payload(); auth.reset_password(required_text(d,"token"),required_text(d,"password"))
+        from flask import session; session.clear(); return jsonify({"message":"Password updated. You can now sign in."})
+    except ValueError as e: return jsonify({"error":str(e)}),400
+    except Exception as e: return jsonify({"error":str(e)}),500
+
+@app.post("/api/msa")
+def msa_api():
+    try:
+        d=payload(); return jsonify(workflows.run_msa(required_text(d,"fasta"),d.get("engine","muscle")))
+    except ValueError as e: return jsonify({"error":str(e)}),400
+    except Exception as e: return jsonify({"error":str(e)}),500
+
+@app.post("/api/phylo/tree")
+def phylo_tree_api():
+    try:
+        d=payload(); return jsonify(workflows.build_tree(d.get("names",[]),d.get("matrix",[]),d.get("method","upgma")))
+    except ValueError as e: return jsonify({"error":str(e)}),400
+
+@app.post("/api/blast")
+def blast_api():
+    try:
+        d=payload(); return jsonify(workflows.ncbi_blast(required_text(d,"sequence"),d.get("program","blastn"),d.get("database","nt"),d.get("email")))
+    except ValueError as e: return jsonify({"error":str(e)}),400
+    except Exception as e: return jsonify({"error":str(e)}),502
+
+@app.post("/api/fastq/qc")
+def fastq_qc_api():
+    try:
+        f=request.files.get('file')
+        if not f: raise ValueError('Choose a FASTQ file.')
+        return jsonify(workflows.fastq_qc(f))
+    except ValueError as e: return jsonify({"error":str(e)}),400
+    except Exception as e: return jsonify({"error":str(e)}),400
+
+@app.post("/api/assembly/spades")
+def spades_api():
+    try:
+        f1=request.files.get('read1'); f2=request.files.get('read2'); fs=request.files.get('single')
+        upload_dir=pathlib.Path(__file__).resolve().parent/'uploads'; upload_dir.mkdir(exist_ok=True)
+        result_dir=pathlib.Path(__file__).resolve().parent/'results'; result_dir.mkdir(exist_ok=True)
+        job_id=__import__('uuid').uuid4().hex
+        paths=[]
+        for index,f in enumerate((f1,f2,fs)):
+            if f:
+                suffix=pathlib.Path(f.filename).suffix or '.fastq'
+                dest=upload_dir/f'{job_id}_{index}{suffix}'; f.save(dest); paths.append(str(dest))
+            else: paths.append(None)
+        return jsonify(workflows.run_spades(paths[0],paths[1],paths[2],str(result_dir/job_id)))
+    except ValueError as e: return jsonify({"error":str(e)}),400
+    except Exception as e: return jsonify({"error":str(e)}),500
+
+@app.post("/api/rnaseq/deseq2")
+def deseq2_api():
+    try:
+        counts=request.files.get('counts'); metadata=request.files.get('metadata')
+        if not counts or not metadata: raise ValueError('Upload count matrix CSV and sample metadata CSV.')
+        with tempfile.TemporaryDirectory(prefix='bsi-deseq2-') as td:
+            cp=pathlib.Path(td)/'counts.csv'; mp=pathlib.Path(td)/'metadata.csv'; op=pathlib.Path(td)/'deseq2-results.csv'
+            counts.save(cp); metadata.save(mp); result=workflows.run_deseq2(str(cp),str(mp),str(op))
+            result['results_csv_content']=op.read_text() if op.exists() else ''
+            return jsonify(result)
+    except ValueError as e: return jsonify({"error":str(e)}),400
+    except Exception as e: return jsonify({"error":str(e)}),500
 
 
 if __name__ == "__main__":

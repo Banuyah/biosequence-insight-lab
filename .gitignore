@@ -1,23 +1,10 @@
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.env
-.pytest_cache/
-.coverage
-
-# Node
 node_modules/
+.venv/
+__pycache__/
+*.pyc
+.env
+backend/.env
+backend/users.sqlite3
+backend/uploads/
+backend/results/
 dist/
-npm-debug.log*
-
-# Editors / OS
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
-
-# Local datasets / outputs
-*.private.fasta
-reports/

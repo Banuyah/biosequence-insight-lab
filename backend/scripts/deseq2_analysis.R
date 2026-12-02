@@ -1,0 +1,18 @@
+args <- commandArgs(trailingOnly=TRUE)
+if (length(args) != 3) stop('Usage: Rscript deseq2_analysis.R counts.csv metadata.csv results.csv')
+suppressPackageStartupMessages(library(DESeq2))
+counts <- read.csv(args[1], row.names=1, check.names=FALSE)
+meta <- read.csv(args[2], row.names=1, check.names=FALSE)
+if (!all(colnames(counts) %in% rownames(meta))) stop('Metadata rows must include every count-matrix sample column.')
+meta <- meta[colnames(counts), , drop=FALSE]
+if (!('condition' %in% colnames(meta))) stop('Metadata must contain a condition column.')
+counts <- round(as.matrix(counts))
+if (any(counts < 0)) stop('Counts must be non-negative.')
+dds <- DESeqDataSetFromMatrix(countData=counts, colData=meta, design=~condition)
+dds <- dds[rowSums(counts(dds)) >= 10, ]
+dds <- DESeq(dds)
+levels(dds$condition) <- make.names(levels(dds$condition))
+if (nlevels(dds$condition) != 2) stop('This starter workflow expects exactly two conditions.')
+res <- results(dds)
+out <- as.data.frame(res[order(res$padj), ])
+write.csv(out, args[3])
